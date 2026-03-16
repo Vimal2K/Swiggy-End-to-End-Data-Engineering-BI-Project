@@ -1,71 +1,87 @@
-# Swiggy Data Engineering Pipeline (Snowflake + AWS + Power BI)
+# 🚀 Swiggy Data Engineering Pipeline  
+### End-to-End Snowflake Data Warehouse with Automated Ingestion & Power BI Analytics
 
-## Project Overview
+This project demonstrates a **modern end-to-end Data Engineering pipeline** that ingests Swiggy food delivery data from AWS S3 into Snowflake using Snowpipe, performs multi-layer data transformations, builds a dimensional data warehouse, and delivers business insights through Power BI dashboards.
 
-This project demonstrates an end-to-end modern data engineering pipeline built using:
-
-- AWS S3
-- Snowflake
-- Snowpipe
-- Streams & Tasks
-- SQL Transformations
-- Star Schema Data Modeling
-- Power BI Dashboard
-
-The pipeline ingests Swiggy food delivery data from AWS S3 into Snowflake, performs data cleaning and transformation, builds a dimensional data warehouse, and visualizes insights in Power BI.
+The goal of this project is to simulate a **real production-grade data pipeline used by modern data teams**.
 
 ---
 
-# Architecture
+# 🧠 Business Problem
 
-S3 → Snowpipe → Raw Layer → Typed Layer → Standardized Layer → Clean Layer → Star Schema → Power BI Dashboard
+Food delivery platforms like Swiggy generate massive amounts of transactional data including:
 
-Key Snowflake features used:
+• Orders  
+• Restaurants  
+• Dishes  
+• Ratings  
+• Locations  
 
-- Storage Integration
-- External Stage
-- Snowpipe Auto Ingestion
-- Streams
-- Tasks
-- Data Standardization
-- Dimensional Modeling
+Without a structured data pipeline, this data cannot be used effectively for analytics.
 
----
-
-# Tech Stack
-
-| Technology | Purpose |
-|------------|--------|
-| AWS S3 | Data Lake storage |
-| Snowflake | Cloud Data Warehouse |
-| Snowpipe | Continuous ingestion |
-| Streams | Change data capture |
-| Tasks | Workflow automation |
-| SQL | Data transformations |
-| Power BI | Data visualization |
+This project solves that problem by building a **scalable ELT pipeline that converts raw operational data into analytics-ready datasets.**
 
 ---
 
-# Data Pipeline Layers
+# 🏗 Architecture Overview
 
-## 1 Infrastructure Layer
-
-Creates Snowflake connection with AWS S3.
-
-```sql
-CREATE OR REPLACE STORAGE INTEGRATION s3_swiggy1
-TYPE = EXTERNAL_STAGE
-STORAGE_PROVIDER = S3
-ENABLED = TRUE
-STORAGE_AWS_ROLE_ARN = 'arn:aws:iam::xxxxx:role/snowflake-role'
-STORAGE_ALLOWED_LOCATIONS = ('s3://swiggydataset/');
+```
+AWS S3
+   │
+   │ (Raw CSV Files)
+   ▼
+Snowflake External Stage
+   │
+   ▼
+Snowpipe (Auto Ingestion)
+   │
+   ▼
+RAW Layer
+   │
+   ▼
+STREAM (CDC)
+   │
+   ▼
+TASK (Automation)
+   │
+   ▼
+TYPED Layer
+   │
+   ▼
+STANDARDIZED Layer
+   │
+   ▼
+CLEAN Layer
+   │
+   ▼
+STAR SCHEMA
+   │
+   ▼
+Power BI Dashboard
 ```
 
 ---
 
-# 2 Ingestion Layer
+# ⚙️ Technology Stack
 
-Snowpipe automatically ingests files from S3.
+| Technology | Purpose |
+|------------|--------|
+AWS S3 | Data Lake Storage
+Snowflake | Cloud Data Warehouse
+Snowpipe | Continuous Data Ingestion
+Streams | Change Data Capture
+Tasks | Workflow Automation
+SQL | Data Transformation
+Power BI | Data Visualization
+
+---
+
+# 📥 Data Ingestion Layer
+
+Data is stored in **AWS S3** and automatically ingested into Snowflake using **Snowpipe**.
+
+### Key Snowflake Feature Used
+• Auto-ingestion using event-based Snowpipe.
 
 ```sql
 CREATE OR REPLACE PIPE swiggy_orders_pipe
@@ -82,14 +98,18 @@ FROM @s3_stage1
 FILE_FORMAT = (FORMAT_NAME = CSV_FF);
 ```
 
+This enables **fully automated real-time ingestion of new files.**
+
 ---
 
-# 3 Raw Layer
+# 📦 Raw Data Layer
 
-Schema is automatically inferred from CSV files.
+The raw layer stores ingested data exactly as it arrives.
+
+Schema is automatically generated using **Snowflake Infer Schema**.
 
 ```sql
-CREATE OR REPLACE TABLE SWIGGY_ORDERS_RAW
+CREATE TABLE SWIGGY_ORDERS_RAW
 USING TEMPLATE (
 SELECT ARRAY_AGG(OBJECT_CONSTRUCT(*))
 FROM TABLE(
@@ -103,32 +123,37 @@ FILE_FORMAT => 'CSV_FF'
 
 ---
 
-# 4 Typed Layer
+# 🔄 Change Data Capture
 
-Data types are properly defined.
+Snowflake **Streams** track newly inserted records in the RAW table.
 
 ```sql
-CREATE TABLE SWIGGY_ORDERS_RAW_TYPED (
-state STRING,
-city STRING,
-order_date DATE,
-restaurant_name STRING,
-location STRING,
-category STRING,
-dish_name STRING,
-price_inr NUMBER(10,2),
-rating NUMBER(2,1),
-rating_count INTEGER
-);
+CREATE STREAM swiggy_orders_raw_stream
+ON TABLE SWIGGY_ORDERS_RAW
+APPEND_ONLY = TRUE;
 ```
 
-Streams and Tasks automate data loading from Raw → Typed.
+This allows downstream transformations to process **only new data.**
 
 ---
 
-# 5 Standardization Layer
+# 🧹 Data Transformation Layer
 
-Data quality improvements using mapping tables.
+Data flows through multiple transformation layers:
+
+### 1️⃣ Typed Layer
+
+Raw string data is converted to correct data types.
+
+```sql
+TRY_TO_DATE("c3",'DD-MM-YYYY') AS order_date
+```
+
+---
+
+### 2️⃣ Standardization Layer
+
+Data inconsistencies such as spelling errors and formatting issues are corrected.
 
 Example:
 
@@ -138,89 +163,95 @@ INITCAP(REGEXP_REPLACE(TRIM(city),'\\s+',' '))
 ) AS city
 ```
 
-Handles:
-
-- spelling corrections
-- formatting
-- casing issues
-- whitespace errors
+This ensures **consistent dimensional values across the warehouse.**
 
 ---
 
-# 6 Clean Layer
+### 3️⃣ Clean Layer
 
-Duplicate records removed using window functions.
+Duplicate and invalid records are removed using **window functions**.
 
 ```sql
 ROW_NUMBER() OVER (
 PARTITION BY
-state, city, order_date, restaurant_name,
-location, category, dish_name,
-price_inr, rating, rating_count
+state, city, order_date,
+restaurant_name, location,
+category, dish_name
 ORDER BY order_date
 )
 ```
 
+Only the **first occurrence of each record** is retained.
+
 ---
 
-# 7 Data Warehouse (Star Schema)
+# ⭐ Data Warehouse Design
 
-Dimension Tables:
+The final dataset is modeled using a **Star Schema** for optimized analytical queries.
 
-- Dim_Date
-- Dim_Location
-- Dim_Restaurant
-- Dim_Category
-- Dim_Dish
+### Dimension Tables
 
-Fact Table:
+• Dim_Date  
+• Dim_Location  
+• Dim_Restaurant  
+• Dim_Category  
+• Dim_Dish  
 
-- Fact_Swiggy_Orders
+### Fact Table
 
-Example Fact Table:
+• Fact_Swiggy_Orders
+
+Example Fact Table Logic:
 
 ```sql
 CREATE TABLE fact_swiggy_orders AS
 SELECT
 ROW_NUMBER() OVER (ORDER BY s.order_date) AS order_id,
 d.date_id,
-s.price_inr,
-s.rating,
-s.rating_count,
 l.location_id,
 r.restaurant_id,
 c.category_id,
-di.dish_id
+di.dish_id,
+s.price_inr,
+s.rating,
+s.rating_count
 FROM swiggy_orders_clean s
 JOIN dim_date d
 ON s.order_date = d.full_date;
 ```
 
----
-
-# Automation
-
-Snowflake Tasks run transformations automatically every 24 hours.
-
-```
-CREATE TASK task_build_star_schema
-SCHEDULE = '24 HOURS'
-```
+This structure supports **fast BI queries and aggregations.**
 
 ---
 
-# Power BI Dashboard
+# ⏱ Pipeline Automation
 
-The cleaned Snowflake warehouse is connected to Power BI for analytics.
+Snowflake **Tasks** automate data transformations.
 
-Dashboard insights include:
+```sql
+CREATE TASK task_raw_to_typed_swiggy
+WHEN SYSTEM$STREAM_HAS_DATA('swiggy_orders_raw_stream')
+```
 
-- Top restaurants
-- Top dishes
-- Category performance
-- Ratings analysis
-- Price distribution
-- City-level trends
+Tasks automatically trigger whenever new data arrives.
+
+---
+
+# 📊 Power BI Dashboard
+
+The processed Snowflake warehouse is connected to Power BI for visualization.
+
+### Dashboard Highlights
+
+• Total Orders  
+• Average Dish Ratings  
+• Top Restaurants  
+• Revenue by Category  
+• Order Trends Over Time  
+• City-level analysis  
+
+The dashboard enables business teams to quickly analyze **customer preferences and restaurant performance.**
+
 
 Dashboard 1
 
@@ -236,29 +267,49 @@ Bookmark 2 Performance Deep dive
 <img width="1307" height="731" alt="image" src="https://github.com/user-attachments/assets/db6772ff-e560-48a9-b030-61fbb0fd112c" />
 
 
+Dashboard 2
+
+
+<img width="1307" height="735" alt="image" src="https://github.com/user-attachments/assets/1bbb5579-acf6-4825-aea9-95b5c96efc8b" />
+
+ 
 ---
-
-# Key Skills Demonstrated
-
-Data Engineering
-
-- Snowflake Data Warehousing
-- Data Pipeline Design
-- ETL / ELT Development
-- Snowpipe ingestion
-- Data Cleaning & Standardization
-- Dimensional Modeling
-- Task Automation
-
-Analytics
-
-- Data Visualization
-- KPI dashboards
-- Business insights
 
 ---
 
-# Author
+# 📁 Repository Structure
 
-Vimal  
-Data Analyst / Data Engineering Enthusiast
+```
+Swiggy-Data-Engineering-Pipeline
+
+architecture/
+data/
+sql/
+powerbi/
+
+README.md
+```
+
+---
+
+# 🚀 Key Data Engineering Concepts Demonstrated
+
+This project showcases multiple industry-grade practices:
+
+✔ Automated Data Ingestion  
+✔ Change Data Capture  
+✔ ELT Pipeline Design  
+✔ Data Standardization  
+✔ Data Deduplication  
+✔ Dimensional Data Modeling  
+✔ Workflow Automation  
+✔ BI Dashboarding  
+
+---
+
+# 👨‍💻 Author
+
+**Vimal**
+
+Data Analyst | Aspiring Data Engineer  
+Focused on building scalable analytics pipelines using modern data stack technologies.
